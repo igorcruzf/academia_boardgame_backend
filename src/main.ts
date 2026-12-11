@@ -1,13 +1,14 @@
-import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { IoAdapter } from '@nestjs/platform-socket.io';
-import { AppFilter } from './app.filter';
+import { createRelay } from './server';
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
-  app.useWebSocketAdapter(new IoAdapter(app));
-  app.useGlobalFilters(new AppFilter());
-  app.enableCors();
-  await app.listen(3001);
+const port = Number(process.env.PORT) || 3001;
+const { server, close } = createRelay();
+
+server.listen(port, () => {
+  console.log(`Academia relay ouvindo na porta ${port} (ws://localhost:${port}/mqtt)`);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void close().then(() => process.exit(0));
+  });
 }
-bootstrap();
