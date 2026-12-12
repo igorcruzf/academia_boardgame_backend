@@ -32,4 +32,9 @@ lerna-debug.log*
 !.vscode/settings.json
 !.vscode/tasks.json
 !.vscode/launch.json
-!.vscode/extensions.json/dist-test
+!.vscode/extensions.json
+
+# Testes compilados
+/dist-test
+/dist-lib-test
+/test-results

@@ -1,7 +1,7 @@
 {
-  "name": "academia_boardgame_backend",
-  "version": "2.0.0",
-  "description": "Retransmissor MQTT (via WebSocket) para o auxiliar do jogo Academia",
+  "name": "igoteca-salas",
+  "version": "3.0.0",
+  "description": "Salas de jogo da Igoteca: retransmissor MQTT (servidor) e biblioteca salas.js (cliente)",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
@@ -9,7 +9,10 @@
     "start": "npm run build && node dist/main.js",
     "start:dev": "tsc -p tsconfig.json --watch & node --watch dist/main.js",
     "start:prod": "node dist/main.js",
-    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js"
+    "test": "tsc -p tsconfig.test.json && node --test dist-test/test/*.test.js",
+    "build:lib": "node lib/build.mjs && tsc -p lib/tsconfig.types.json",
+    "test:lib": "tsc -p lib/tsconfig.json && node --test --test-concurrency=1 dist-lib-test/lib/test/*.test.js",
+    "test:all": "npm test && npm run test:lib"
   },
   "engines": {
     "node": ">=18"
@@ -21,7 +24,9 @@
   "devDependencies": {
     "@types/node": "^20.19.43",
     "@types/ws": "^8.18.2",
+    "esbuild": "^0.25.12",
     "mqtt": "^5.17.0",
+    "playwright-core": "^1.66.0",
     "typescript": "^5.9.3"
   }
 }

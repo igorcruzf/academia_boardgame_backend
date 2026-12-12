@@ -4,7 +4,7 @@ const port = Number(process.env.PORT) || 3001;
 const { server, close } = createRelay();
 
 server.listen(port, () => {
-  console.log(`Academia relay ouvindo na porta ${port} (ws://localhost:${port}/mqtt)`);
+  console.log(`Igoteca salas ouvindo na porta ${port} (ws://localhost:${port}/mqtt)`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

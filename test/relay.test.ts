@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AddressInfo } from 'net';
 import mqtt, { MqttClient } from 'mqtt';
-import { createRelay } from '../src/server';
+import { createRelay, isAllowedTopic } from '../src/server';
 
-async function start() {
-  const relay = createRelay();
+async function start(options: Parameters<typeof createRelay>[0] = {}) {
+  const relay = createRelay(options);
   await new Promise<void>((r) => relay.server.listen(0, r));
   const port = (relay.server.address() as AddressInfo).port;
   const clients: MqttClient[] = [];
@@ -78,7 +78,49 @@ test('responde ao health check HTTP', async () => {
   try {
     const res = await fetch(`http://localhost:${port}/`);
     assert.equal(res.status, 200);
-    assert.match(await res.text(), /academia relay ok/);
+    assert.match(await res.text(), /igoteca salas ok/);
+  } finally {
+    await stop();
+  }
+});
+
+test('tópicos da Igoteca precisam ter o formato exato de uma sala', () => {
+  const room = 'igoteca/v1/sem-eco/' + 'a'.repeat(32);
+  assert.equal(isAllowedTopic(room + '/m'), true);
+  assert.equal(isAllowedTopic(room + '/s'), true);
+  assert.equal(isAllowedTopic(room + '/x'), false);
+  assert.equal(isAllowedTopic('igoteca/v1/sem-eco/abc/m'), false);
+  assert.equal(isAllowedTopic('igoteca/v1/sem-eco/' + 'a'.repeat(32) + '/m/extra'), false);
+  assert.equal(isAllowedTopic('igoteca/#'), false);
+});
+
+test('com memória cheia, descarta o snapshot da sala parada há mais tempo', async () => {
+  const { connect, stop, port } = await start({ maxRetainedTopics: 2 });
+  const topic = (n: number) => `igoteca/v1/teste/${String(n).repeat(32)}/s`;
+  try {
+    const a = await connect();
+    for (const n of [1, 2, 3]) {
+      await a.publishAsync(topic(n), 'estado' + n, { qos: 1, retain: true });
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    const status = await (await fetch(`http://localhost:${port}/status`)).json();
+    assert.equal(status.rooms.teste, 2);
+    const late = await connect();
+    const got = nextMessage(late);
+    await late.subscribeAsync([topic(1), topic(3)], { qos: 1 });
+    assert.equal((await got).payload, 'estado3', 'a sala 1 (mais antiga) saiu');
+  } finally {
+    await stop();
+  }
+});
+
+test('conexão que publica demais cai', async () => {
+  const { connect, stop } = await start({ maxPublishesPer10s: 5 });
+  try {
+    const c = await connect();
+    const closed = new Promise<void>((r) => c.once('close', () => r()));
+    for (let i = 0; i < 8; i++) c.publish('igoteca/v1/teste/' + 'b'.repeat(32) + '/m', 'x');
+    await closed;
   } finally {
     await stop();
   }
