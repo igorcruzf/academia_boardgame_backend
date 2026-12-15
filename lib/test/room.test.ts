@@ -331,3 +331,49 @@ test('a mesa vota e tira alguém: o aparelho dessa pessoa fica sabendo', async (
   await until(() => caio.roster.get(dudaId)!.kicked === true, 'todos veem');
   for (const r of [ana, ...others]) r.close();
 });
+
+test('troca de jogo chega a todos, até a quem estava com a tela bloqueada', async () => {
+  const code = newCode();
+  const ana = phone();
+  const bia = phone();
+  const a = ana.open(code);
+  a.create('Ana');
+  const b = bia.open(code);
+  await until(() => b.found === 'found', 'bia acha a sala');
+  b.join('Bia');
+  await until(() => a.current.players.length === 2, 'ana vê a bia');
+  assert.throws(() => b.goTo('cifra', 'ABCD'), /organiza/);
+  b.close(); // tela bloqueada
+
+  a.goTo('cifra', 'ABCD');
+  assert.equal(a.current.goto?.code, 'ABCD');
+  await sleep(900);
+  a.close(); // a Ana já foi para o jogo novo: não há mais ninguém na sala velha
+  await sleep(500);
+
+  const back = bia.open(code);
+  await until(() => back.current.goto?.game === 'cifra', 'bia fica sabendo da troca ao voltar');
+});
+
+test('a organização passa para outra pessoa, mas só com conexão', async () => {
+  const code = newCode();
+  const a = phone().open(code);
+  a.create('Ana');
+  // sem conexão, a passagem ficaria guardada e desfaria o que os outros fizessem nesse meio tempo
+  assert.notEqual(a.current.status, 'online');
+  assert.throws(() => a.passHost('alguém'), /Sem conexão/);
+
+  const b = phone().open(code);
+  await until(() => b.found === 'found', 'bia acha a sala');
+  b.join('Bia');
+  await until(() => a.current.players.length === 2 && a.current.status === 'online', 'ana vê a bia');
+  assert.throws(() => b.passHost(a.current.me!), /organiza/);
+  a.passHost(b.current.me!);
+  await until(() => b.current.host?.name === 'Bia', 'bia organiza');
+  assert.equal(b.current.hostPass?.to, b.current.me);
+  await until(() => typeof a.heardFrom(b.current.me!) === 'number', 'ana ouve a bia');
+  const id = b.current.me!;
+  b.close();
+  await until(() => a.heardFrom(id) === null, 'bia se despede');
+  a.close();
+});

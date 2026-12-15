@@ -80,6 +80,7 @@ Para atualizar a biblioteca num jogo:
 npm run build:lib
 cp lib/dist/salas.js ../sem-eco/vendor/salas.js
 cp lib/dist/salas.js ../notas/vendor/salas.js
+cp lib/dist/salas.js ../igorcruzf.github.io/vendor/salas.js
 ```
 
 Também sai `lib/dist/salas.mjs` (módulo ES) e os tipos em `lib/dist/types/`.
@@ -134,6 +135,11 @@ Playwright; passe o caminho do executável se a versão instalada for outra):
 npm run build
 node lib/e2e/sem-eco.e2e.mjs ../sem-eco [caminho do chrome]
 node lib/e2e/notas.e2e.mjs ../notas [caminho do chrome]
+node lib/e2e/mesa.e2e.mjs .. [caminho do chrome]   # a mesa trocando de jogo; instruções no topo do arquivo
+node lib/e2e/turma.e2e.mjs .. [caminho do chrome]  # a mesa na página da Igoteca
+node lib/e2e/volta.e2e.mjs .. [caminho do chrome]  # casos difíceis da volta à mesa
+node lib/e2e/aba.e2e.mjs .. [caminho do chrome]    # a aba "Mesa" em todos os jogos
+node lib/e2e/lider.e2e.mjs .. [caminho do chrome]  # passar a organização
 ```
 
 Para jogar localmente contra um retransmissor local, abra o jogo com

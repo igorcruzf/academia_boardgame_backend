@@ -258,3 +258,67 @@ test('voto desfeito e votos de quem está ausente não contam', () => {
   d = derive(big, [...evs, self]);
   assert.ok(d.rejected.has(self.id));
 });
+
+test('troca de jogo: só quem organiza leva a mesa, a última vale e dá para cancelar', () => {
+  const ev = (id: string, ts: number, by: string, type: string, data?: unknown): SalaEvent => ({ id, ts, by, type, data });
+  const base = [ev('c', 1, 'ana', '$create'), ev('j1', 2, 'ana', '$join', { name: 'Ana' }), ev('j2', 3, 'bia', '$join', { name: 'Bia' })];
+
+  const other = derive(turns, [...base, ev('g', 4, 'bia', '$goto', { game: 'cifra', code: 'ABCD' })]);
+  assert.equal(other.goto, null);
+  assert.equal(other.rejectedCodes.get('g'), 'not_allowed');
+
+  const ok = derive(turns, [...base, ev('g', 4, 'ana', '$goto', { game: 'cifra', code: 'ABCD' })]);
+  assert.deepEqual(ok.goto, { id: 'g', ts: 4, by: 'ana', game: 'cifra', code: 'ABCD' });
+  assert.ok(!ok.state!.log.includes('$goto'), 'o jogo não precisa saber da troca');
+
+  // quem organizava ficou ausente: a vez de trocar passa para a próxima pessoa
+  const passed = derive(turns, [...base, ev('a', 4, 'bia', '$away', { player: 'ana' }), ev('g', 5, 'bia', '$goto', { game: 'duvido', code: '' })]);
+  assert.equal(passed.goto?.game, 'duvido');
+
+  const last = derive(turns, [...base, ev('g1', 4, 'ana', '$goto', { game: 'cifra', code: 'ABCD' }), ev('g2', 5, 'ana', '$goto', { game: 'notas', code: 'WXYZ' })]);
+  assert.equal(last.goto?.id, 'g2');
+  // Bia trocou de jogo no lugar da Ana; Ana voltou e organiza de novo, mas a Bia ainda pode desistir.
+  const handed = [...base, ev('a', 4, 'bia', '$away', { player: 'ana' }), ev('g1', 5, 'bia', '$goto', { game: 'cifra', code: 'ABCD' }), ev('b', 6, 'ana', '$back')];
+  assert.equal(derive(turns, handed).goto?.id, 'g1');
+  assert.equal(derive(turns, [...handed, ev('g2', 7, 'bia', '$goto', {})]).goto, null);
+  assert.equal(derive(turns, [...handed, ev('g2', 7, 'bia', '$goto', { game: 'notas', code: 'WXYZ' })]).goto?.id, 'g1');
+  const cancelled = derive(turns, [...base, ev('g1', 4, 'ana', '$goto', { game: 'cifra', code: 'ABCD' }), ev('g2', 5, 'ana', '$goto', {})]);
+  assert.equal(cancelled.goto, null);
+
+  for (const data of [{ game: '../x', code: 'ABCD' }, { game: 'cifra', code: 'ab"c' }, { game: 'cifra' }, { game: 5, code: 'ABCD' }]) {
+    assert.equal(derive(turns, [...base, ev('g', 4, 'ana', '$goto', data)]).goto, null);
+  }
+});
+test('quem organiza passa o papel para outra pessoa', () => {
+  const ev = (id: string, ts: number, by: string, type: string, data?: unknown): SalaEvent => ({ id, ts, by, type, data });
+  const base = [
+    ev('c', 1, 'ana', '$create'),
+    ev('j1', 2, 'ana', '$join', { name: 'Ana' }),
+    ev('j2', 3, 'bia', '$join', { name: 'Bia' }),
+    ev('j3', 4, 'caio', '$join', { name: 'Caio' }),
+  ];
+  const host = (events: SalaEvent[]) => derive(turns, [...base, ...events]).roster.host()?.id;
+  const pass = (id: string, ts: number, by: string, player: string) => ev(id, ts, by, '$host', { player });
+
+  const given = derive(turns, [...base, pass('h', 5, 'ana', 'caio')]);
+  assert.equal(given.roster.host()?.id, 'caio');
+  assert.deepEqual(given.hostPass, { id: 'h', ts: 5, by: 'ana', to: 'caio' });
+  assert.ok(!given.state!.log.includes('$host'), 'o jogo não precisa saber');
+
+  // só quem organiza passa, e só para quem está na sala
+  assert.equal(host([pass('h', 5, 'bia', 'caio')]), 'ana');
+  assert.equal(host([pass('h', 5, 'ana', 'ninguem')]), 'ana');
+  assert.equal(host([pass('h', 5, 'ana', 'caio'), pass('h2', 6, 'ana', 'bia')]), 'caio');
+  assert.equal(host([pass('h', 5, 'ana', 'caio'), pass('h2', 6, 'caio', 'ana')]), 'ana');
+
+  // ausente: passa sozinho para o primeiro da fila, e volta com a pessoa
+  const away = [pass('h', 5, 'ana', 'caio'), ev('a', 6, 'bia', '$away', { player: 'caio' })];
+  assert.equal(host(away), 'ana');
+  assert.equal(host([...away, ev('b', 7, 'caio', '$back')]), 'caio');
+  assert.equal(host([pass('h', 5, 'ana', 'caio'), ev('l', 6, 'caio', '$leave')]), 'ana');
+  // só quem organiza agora leva a mesa
+  const go = (by: string) => derive(turns, [...base, pass('h', 5, 'ana', 'caio'), ev('g', 6, by, '$goto', { game: 'cifra', code: 'ABCD' })]).goto?.by;
+  assert.equal(go('ana'), undefined);
+  assert.equal(go('caio'), 'caio');
+});
+

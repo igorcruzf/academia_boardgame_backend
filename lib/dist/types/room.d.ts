@@ -1,4 +1,4 @@
-import { GameDefinition, Player, Roster, SalaEvent } from './log';
+import { GameDefinition, Goto, HostPass, Player, Roster, SalaEvent } from './log';
 import { KeyValue } from './storage';
 /**
  * Brokers MQTT usados como retransmissores "burros". A sala conecta em TODOS ao mesmo tempo e
@@ -48,6 +48,10 @@ export interface RoomView<S> {
     outdated: boolean;
     /** Este aparelho deixou de estar na sala: saí por outro aparelho ('left') ou a mesa me tirou ('kicked'). */
     removed: 'left' | 'kicked' | null;
+    /** A mesa combinou de ir para outro jogo (null se não). */
+    goto: Goto | null;
+    /** Última vez que a organização foi passada para alguém (passHost). */
+    hostPass: HostPass | null;
 }
 /**
  * Uma sala de jogo sincronizada entre aparelhos, sem servidor com estado e sem "dono":
@@ -68,7 +72,7 @@ export declare class Room<S = any> {
     private readonly store;
     private readonly brokers;
     private readonly awayAfterMs;
-    private readonly missingAfterMs;
+    private missingAfterMs;
     private readonly timing;
     private links;
     private key?;
@@ -78,6 +82,7 @@ export declare class Room<S = any> {
     private me;
     private lastSeen;
     private onlineIds;
+    private readonly heard;
     private lastHere;
     private lastHelloAt;
     private tickTimer?;
@@ -104,6 +109,11 @@ export declare class Room<S = any> {
     get status(): SyncStatus;
     get found(): FoundStatus;
     isOnline(playerId: string): boolean;
+    /**
+     * Quando este aparelho ouviu esse jogador na sala pela última vez (hora daqui), ou null. Diferente de
+     * `online`, não conta quem só não deu tempo de sumir (ex.: logo depois de a tela ser desbloqueada).
+     */
+    heardFrom(playerId: string): number | null;
     /** Há quanto tempo não temos sinal desse jogador (ms), ou null se está online. */
     silentFor(playerId: string): number | null;
     subscribe: (listener: () => void) => (() => void);
@@ -134,6 +144,20 @@ export declare class Room<S = any> {
         needed: number;
         mine: boolean;
     };
+    /**
+     * Passa a organização da sala para outra pessoa (só quem organiza, e só com conexão: guardada para
+     * depois, ela entraria no log antes do que os outros fizeram nesse meio tempo, e desfaria).
+     */
+    passHost(playerId: string): void;
+    /**
+     * Leva a mesa para outro jogo (só quem organiza). Todos os aparelhos recebem `RoomView.goto`; quem
+     * estava com a tela bloqueada recebe ao voltar. `code` é a sala nova, vazio se for num celular só.
+     */
+    goTo(game: string, code?: string): Goto;
+    /** Espera pelo menos `ms` antes de dizer que a sala não existe (ex.: quem vai criá-la está chegando). */
+    waitAtLeast(ms: number): void;
+    /** Desiste da troca de jogo. */
+    cancelGoTo(): void;
     /** Sai da sala: os outros deixam de esperar por mim e este aparelho esquece quem eu era. */
     leave(): void;
     /**

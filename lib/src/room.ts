@@ -1,6 +1,6 @@
 import { cryptoAvailable, roomKey, roomTopic, seal, unseal } from './crypto';
 import { newId, normalizeCode } from './ids';
-import { cleanName, derive, Derived, GameDefinition, isValidEvent, kickVotesNeeded, Player, Roster, SalaError, SalaEvent, SYSTEM } from './log';
+import { cleanName, derive, Derived, GameDefinition, Goto, HostPass, isValidEvent, kickVotesNeeded, Player, Roster, SalaError, SalaEvent, SYSTEM } from './log';
 import { LinkStatus, MqttLink } from './mqtt';
 import { defaultStore, KeyValue, rememberName, RoomStore } from './storage';
 
@@ -64,6 +64,10 @@ export interface RoomView<S> {
   outdated: boolean;
   /** Este aparelho deixou de estar na sala: saí por outro aparelho ('left') ou a mesa me tirou ('kicked'). */
   removed: 'left' | 'kicked' | null;
+  /** A mesa combinou de ir para outro jogo (null se não). */
+  goto: Goto | null;
+  /** Última vez que a organização foi passada para alguém (passHost). */
+  hostPass: HostPass | null;
 }
 
 type Wire =
@@ -114,7 +118,7 @@ export class Room<S = any> {
   private readonly store: RoomStore;
   private readonly brokers: string[];
   private readonly awayAfterMs: number;
-  private readonly missingAfterMs: number;
+  private missingAfterMs: number;
   private readonly timing: Timing;
   private links: Link[] = [];
   private key?: CryptoKey;
@@ -124,6 +128,7 @@ export class Room<S = any> {
   private me: string | null;
   private lastSeen = new Map<string, number>();
   private onlineIds: Set<string> = new Set();
+  private readonly heard = new Map<string, number>();
   private lastHere = 0;
   private lastHelloAt = 0;
   private tickTimer?: ReturnType<typeof setInterval>;
@@ -184,6 +189,13 @@ export class Room<S = any> {
   }
   isOnline(playerId: string): boolean {
     return this.onlineIds.has(playerId);
+  }
+  /**
+   * Quando este aparelho ouviu esse jogador na sala pela última vez (hora daqui), ou null. Diferente de
+   * `online`, não conta quem só não deu tempo de sumir (ex.: logo depois de a tela ser desbloqueada).
+   */
+  heardFrom(playerId: string): number | null {
+    return this.heard.get(playerId) ?? null;
   }
   /** Há quanto tempo não temos sinal desse jogador (ms), ou null se está online. */
   silentFor(playerId: string): number | null {
@@ -299,6 +311,34 @@ export class Room<S = any> {
       needed: kickVotesNeeded(eligible.length),
       mine: !!this.me && voters.includes(this.me),
     };
+  }
+
+  /**
+   * Passa a organização da sala para outra pessoa (só quem organiza, e só com conexão: guardada para
+   * depois, ela entraria no log antes do que os outros fizeram nesse meio tempo, e desfaria).
+   */
+  passHost(playerId: string) {
+    if (this.statusValue !== 'online') throw new SalaError('Sem conexão. Tente de novo quando voltar.', 'offline');
+    this.commit(this.makeEvent(SYSTEM.host, { player: playerId }, this.requireMe()));
+  }
+
+  /**
+   * Leva a mesa para outro jogo (só quem organiza). Todos os aparelhos recebem `RoomView.goto`; quem
+   * estava com a tela bloqueada recebe ao voltar. `code` é a sala nova, vazio se for num celular só.
+   */
+  goTo(game: string, code = ''): Goto {
+    this.commit(this.makeEvent(SYSTEM.goto, { game, code }, this.requireMe()));
+    return this.derived.goto!;
+  }
+
+  /** Espera pelo menos `ms` antes de dizer que a sala não existe (ex.: quem vai criá-la está chegando). */
+  waitAtLeast(ms: number) {
+    this.missingAfterMs = Math.max(this.missingAfterMs, ms);
+  }
+
+  /** Desiste da troca de jogo. */
+  cancelGoTo() {
+    if (this.derived.goto) this.commit(this.makeEvent(SYSTEM.goto, {}, this.requireMe()));
   }
 
   /** Sai da sala: os outros deixam de esperar por mim e este aparelho esquece quem eu era. */
@@ -493,6 +533,8 @@ export class Room<S = any> {
       found: this.foundValue,
       online: this.onlineIds,
       removed: this.removed,
+      goto: this.derived.goto,
+      hostPass: this.derived.hostPass,
       outdated:
         typeof this.game.version === 'number' && this.derived.version !== null && this.derived.version !== this.game.version,
     };
@@ -570,11 +612,13 @@ export class Room<S = any> {
 
     if (msg.t === 'here' && typeof msg.pid === 'string') {
       this.lastSeen.set(msg.pid, Date.now());
+      this.heard.set(msg.pid, Date.now());
       this.refreshPresence(true);
       return;
     }
     if (msg.t === 'bye' && typeof msg.pid === 'string') {
       this.lastSeen.set(msg.pid, Date.now() - this.timing.hereTtlMs - 1);
+      this.heard.delete(msg.pid);
       this.refreshPresence(true);
       return;
     }

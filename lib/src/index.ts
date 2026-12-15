@@ -8,10 +8,10 @@
 export { Room, openRoom, DEFAULT_BROKERS } from './room';
 export type { RoomOptions, RoomView, SyncStatus, FoundStatus } from './room';
 export { derive, Roster, SalaError, SYSTEM, cleanName, compareEvents, isValidEvent, kickVotesNeeded } from './log';
-export type { SalaEvent, Player, ApplyContext, GameDefinition, Derived } from './log';
+export type { SalaEvent, Player, ApplyContext, GameDefinition, Derived, Goto, HostPass } from './log';
 export { newCode, normalizeCode, newId, seededRandom, CODE_LENGTH } from './ids';
 export { recentRooms, forgetRoom, lastName, rememberName, memoryStore, defaultStore } from './storage';
 export type { KeyValue, RecentRoom } from './storage';
 export { cryptoAvailable } from './crypto';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.2.0';
