@@ -135,12 +135,16 @@ Playwright; passe o caminho do executável se a versão instalada for outra):
 npm run build
 node lib/e2e/sem-eco.e2e.mjs ../sem-eco [caminho do chrome]
 node lib/e2e/notas.e2e.mjs ../notas [caminho do chrome]
+node lib/e2e/kraken.e2e.mjs .. [caminho do chrome] # partidas inteiras, e o tamanho das palavras em várias telas
 node lib/e2e/mesa.e2e.mjs .. [caminho do chrome]   # a mesa trocando de jogo; instruções no topo do arquivo
 node lib/e2e/turma.e2e.mjs .. [caminho do chrome]  # a mesa na página da Igoteca
 node lib/e2e/volta.e2e.mjs .. [caminho do chrome]  # casos difíceis da volta à mesa
 node lib/e2e/aba.e2e.mjs .. [caminho do chrome]    # a aba "Mesa" em todos os jogos
 node lib/e2e/lider.e2e.mjs .. [caminho do chrome]  # passar a organização
 ```
+
+Os que recebem `..` sobem a Igoteca e todos os jogos na porta 4005. Para rodar mais de um ao mesmo tempo,
+dê uma porta a cada um: `MESA_PORTA=4105 node lib/e2e/aba.e2e.mjs ..`
 
 Para jogar localmente contra um retransmissor local, abra o jogo com
 `?brokers=ws://localhost:3001/mqtt` (e `&away=5` para ficar ausente em 5 s). Esses parâmetros só
