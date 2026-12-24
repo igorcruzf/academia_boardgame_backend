@@ -89,6 +89,9 @@ interface Link {
   recent: Map<string, number>;
 }
 
+/** Presença da tela do meio da mesa (ver `asScreen`). Não é um jogador: nenhum id de jogador começa com "$". */
+const SCREEN = '$tela';
+
 /** Eventos por mensagem: o log inteiro numa mensagem só pode passar do limite dos brokers. */
 const EVENTS_PER_MESSAGE = 250;
 /** Snapshot maior que isso não é publicado (os brokers públicos recusam e derrubam a conexão). */
@@ -146,6 +149,7 @@ export class Room<S = any> {
   private foundValue: FoundStatus = 'searching';
   private backPending = false;
   private removed: 'left' | 'kicked' | null = null;
+  private isScreen = false;
 
   constructor(
     readonly game: GameDefinition<S>,
@@ -204,6 +208,11 @@ export class Room<S = any> {
     return Date.now() - seen;
   }
 
+  /** Tem uma tela do meio da mesa ligada nesta sala (ou este aparelho é ela). */
+  get hasScreen(): boolean {
+    return this.isScreen || this.onlineIds.has(SCREEN);
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
@@ -214,12 +223,30 @@ export class Room<S = any> {
 
   /** Cria a sala (com as opções do jogo) e entra nela. */
   create(name: string, options: unknown = {}): string {
-    if (this.derived.created) throw new SalaError('Essa sala já existe.', 'exists');
     const pid = this.me ?? newId();
+    this.createBy(pid, options);
+    return this.join(name, pid);
+  }
+
+  /** Cria a sala sem entrar nela (a tela do meio da mesa). Quem organiza é a primeira pessoa que entrar. */
+  createEmpty(options: unknown = {}) {
+    this.createBy(newId(), options);
+  }
+
+  private createBy(pid: string, options: unknown) {
+    if (this.derived.created) throw new SalaError('Essa sala já existe.', 'exists');
     const data: { options: unknown; version?: number } = { options };
     if (typeof this.game.version === 'number') data.version = this.game.version;
     this.commit(this.makeEvent(SYSTEM.create, data, pid));
-    return this.join(name, pid);
+  }
+
+  /**
+   * Este aparelho é a tela do meio da mesa: mostra a sala para todo mundo e não é de ninguém. Não entra na lista de
+   * jogadores, mas os outros aparelhos sabem que ela está ligada (`hasScreen`).
+   */
+  asScreen() {
+    this.isScreen = true;
+    this.hereNow();
   }
 
   /**
@@ -285,6 +312,16 @@ export class Room<S = any> {
   act(type: string, data?: unknown): SalaEvent {
     if (type.startsWith('$')) throw new SalaError('Tipo de evento reservado.', 'reserved');
     return this.commit(this.makeEvent(type, data, this.requireMe()));
+  }
+
+  /**
+   * Ação do jogo feita num aparelho dividido, em nome de quem está na mesa: na tela do meio, quem toca é a pessoa da
+   * vez. As regras conferem como se fosse o celular dela.
+   */
+  actFor(playerId: string, type: string, data?: unknown): SalaEvent {
+    if (type.startsWith('$')) throw new SalaError('Tipo de evento reservado.', 'reserved');
+    if (!this.roster.isPresent(playerId)) throw new SalaError('Essa pessoa não está na sala agora.', 'noop');
+    return this.commit(this.makeEvent(type, data, playerId));
   }
 
   /** Marca alguém como ausente agora (ex.: botão "pular Fulano"). */
@@ -403,7 +440,7 @@ export class Room<S = any> {
   close() {
     if (this.closed) return;
     this.closed = true;
-    if (this.me && this.roster.get(this.me)) void this.broadcast({ t: 'bye', from: this.clientId, pid: this.me });
+    this.byeNow();
     this.flush();
     clearInterval(this.tickTimer);
     clearTimeout(this.snapTimer);
@@ -623,7 +660,7 @@ export class Room<S = any> {
       return;
     }
     if (msg.t === 'who') {
-      if (this.myPlayerActive()) setTimeout(() => !this.closed && this.hereNow(), Math.random() * 600);
+      if (this.presenceId()) setTimeout(() => !this.closed && this.hereNow(), Math.random() * 600);
       return;
     }
     if (msg.t === 'hello' && Array.isArray(msg.have)) {
@@ -704,10 +741,22 @@ export class Room<S = any> {
     return !!p && !p.left;
   }
 
+  /** Com que id este aparelho avisa que está aqui: o do jogador, ou o da tela do meio da mesa. */
+  private presenceId(): string | null {
+    if (this.isScreen) return SCREEN;
+    return this.myPlayerActive() ? this.me : null;
+  }
+
   private hereNow() {
-    if (!this.myPlayerActive() || !this.me) return;
+    const pid = this.presenceId();
+    if (!pid) return;
     this.lastHere = Date.now();
-    void this.broadcast({ t: 'here', from: this.clientId, pid: this.me });
+    void this.broadcast({ t: 'here', from: this.clientId, pid });
+  }
+
+  private byeNow() {
+    const pid = this.presenceId();
+    if (pid) void this.broadcast({ t: 'bye', from: this.clientId, pid });
   }
 
   /** Recalcula quem está online; avisa se mudou. */
@@ -845,7 +894,7 @@ export class Room<S = any> {
     void this.publishSnapshots(this.links, true);
     // Fechou a aba (ou foi para outro app): avisa já, para ninguém ficar esperando à toa.
     // Se só trocou de app, o próximo "here" o traz de volta.
-    if (this.me && this.myPlayerActive()) void this.broadcast({ t: 'bye', from: this.clientId, pid: this.me });
+    this.byeNow();
   };
 
   private scheduleSave() {

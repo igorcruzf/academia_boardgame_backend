@@ -100,6 +100,7 @@ export declare class Room<S = any> {
     private foundValue;
     private backPending;
     private removed;
+    private isScreen;
     constructor(game: GameDefinition<S>, code: string, options?: RoomOptions);
     /** Estado atual (referência estável até a próxima mudança: serve para useSyncExternalStore). */
     get current(): RoomView<S>;
@@ -116,10 +117,20 @@ export declare class Room<S = any> {
     heardFrom(playerId: string): number | null;
     /** Há quanto tempo não temos sinal desse jogador (ms), ou null se está online. */
     silentFor(playerId: string): number | null;
+    /** Tem uma tela do meio da mesa ligada nesta sala (ou este aparelho é ela). */
+    get hasScreen(): boolean;
     subscribe: (listener: () => void) => (() => void);
     getSnapshot: () => RoomView<S>;
     /** Cria a sala (com as opções do jogo) e entra nela. */
     create(name: string, options?: unknown): string;
+    /** Cria a sala sem entrar nela (a tela do meio da mesa). Quem organiza é a primeira pessoa que entrar. */
+    createEmpty(options?: unknown): void;
+    private createBy;
+    /**
+     * Este aparelho é a tela do meio da mesa: mostra a sala para todo mundo e não é de ninguém. Não entra na lista de
+     * jogadores, mas os outros aparelhos sabem que ela está ligada (`hasScreen`).
+     */
+    asScreen(): void;
     /**
      * Entra na sala com um nome. Se o nome já é de alguém, lança SalaError com code 'name_taken'
      * e `player`: provavelmente é a mesma pessoa em outro aparelho — ofereça `claim(player.id)`.
@@ -130,6 +141,11 @@ export declare class Room<S = any> {
     rename(name: string): void;
     /** Ação do jogo. Lança SalaError (com a mensagem do jogo) se as regras recusarem. */
     act(type: string, data?: unknown): SalaEvent;
+    /**
+     * Ação do jogo feita num aparelho dividido, em nome de quem está na mesa: na tela do meio, quem toca é a pessoa da
+     * vez. As regras conferem como se fosse o celular dela.
+     */
+    actFor(playerId: string, type: string, data?: unknown): SalaEvent;
     /** Marca alguém como ausente agora (ex.: botão "pular Fulano"). */
     markAway(playerId: string): void;
     /**
@@ -188,7 +204,10 @@ export declare class Room<S = any> {
     private broadcast;
     private sendTo;
     private myPlayerActive;
+    /** Com que id este aparelho avisa que está aqui: o do jogador, ou o da tela do meio da mesa. */
+    private presenceId;
     private hereNow;
+    private byeNow;
     /** Recalcula quem está online; avisa se mudou. */
     private refreshPresence;
     private tick;

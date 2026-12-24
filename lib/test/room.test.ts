@@ -377,3 +377,28 @@ test('a organização passa para outra pessoa, mas só com conexão', async () =
   await until(() => a.heardFrom(id) === null, 'bia se despede');
   a.close();
 });
+
+test('a tela do meio da mesa: cria a sala sem jogar, aparece ligada e age por quem está na mesa', async () => {
+  const code = newCode();
+  const screen = phone().open(code);
+  screen.asScreen();
+  screen.createEmpty();
+  assert.equal(screen.current.players.length, 0);
+  assert.throws(() => screen.createEmpty(), /já existe/);
+  const ana = phone().open(code);
+  await until(() => ana.found === 'found', 'ana acha a sala');
+  const id = ana.join('Ana');
+  assert.equal(ana.current.host?.id, id, 'quem entra primeiro organiza');
+  await until(() => ana.hasScreen && screen.current.players.length === 1, 'uma sabe da outra');
+  assert.throws(() => screen.act('add', 1), /Entre na sala/);
+  screen.actFor(id, 'add', 2);
+  await until(() => ana.state!.total === 2, 'a ação chega');
+  assert.deepEqual(ana.state!.by, { [id]: 2 });
+  assert.throws(() => screen.actFor(id, 'add', 0), /inválido/);
+  assert.throws(() => screen.actFor('ninguém', 'add', 1), /não está/);
+  assert.throws(() => screen.actFor(id, '$leave'), /reservado/);
+  screen.close();
+  await until(() => !ana.hasScreen, 'a tela desligou');
+  assert.equal(ana.roster.list.length, 1);
+  ana.close();
+});

@@ -13,4 +13,4 @@ export { newCode, normalizeCode, newId, seededRandom, CODE_LENGTH } from './ids'
 export { recentRooms, forgetRoom, lastName, rememberName, memoryStore, defaultStore } from './storage';
 export type { KeyValue, RecentRoom } from './storage';
 export { cryptoAvailable } from './crypto';
-export declare const VERSION = "1.2.0";
+export declare const VERSION = "1.3.0";

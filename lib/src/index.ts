@@ -14,4 +14,4 @@ export { recentRooms, forgetRoom, lastName, rememberName, memoryStore, defaultSt
 export type { KeyValue, RecentRoom } from './storage';
 export { cryptoAvailable } from './crypto';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
