@@ -141,10 +141,20 @@ node lib/e2e/turma.e2e.mjs .. [caminho do chrome]  # a mesa na página da Igotec
 node lib/e2e/volta.e2e.mjs .. [caminho do chrome]  # casos difíceis da volta à mesa
 node lib/e2e/aba.e2e.mjs .. [caminho do chrome]    # a aba "Mesa" em todos os jogos
 node lib/e2e/lider.e2e.mjs .. [caminho do chrome]  # passar a organização
+node lib/e2e/base.e2e.mjs .. [caminho do chrome]   # o que todo jogo recebe do base.js
+node lib/e2e/telas.e2e.mjs .. [caminho do chrome]  # todas as telas de todos os jogos, em quatro tamanhos
+node lib/e2e/oraculo.e2e.mjs .. [caminho do chrome] # partidas inteiras: os papéis, o placar e quem volta ou some
+node lib/e2e/efeito-manada.e2e.mjs .. [caminho do chrome] # partidas inteiras na mesa e online, com os cercados
 ```
 
-Os que recebem `..` sobem a Igoteca e todos os jogos na porta 4005. Para rodar mais de um ao mesmo tempo,
-dê uma porta a cada um: `MESA_PORTA=4105 node lib/e2e/aba.e2e.mjs ..`
+Os que recebem `..` sobem a Igoteca e todos os jogos na porta 4005, e leem a lista de jogos do catálogo. Para rodar
+mais de um ao mesmo tempo, dê uma porta a cada um: `MESA_PORTA=4105 node lib/e2e/aba.e2e.mjs ..`
+
+Os que passam por todos os jogos demoram, e aceitam uma parte depois do caminho do Chrome: `notas,cifra` só passa por
+esses jogos (`aba`, `lider`, `mesa` e `telas`); `casos`, só pelos casos do fim (`aba`, `lider` e `mesa`).
+
+Na mesma pasta, dois que não são testes: `ensaio.mjs` põe celulares simulados na sala de quem está experimentando um
+jogo, e `og.mjs` desenha a prévia do link. O uso está no topo de cada um.
 
 Para jogar localmente contra um retransmissor local, abra o jogo com
 `?brokers=ws://localhost:3001/mqtt` (e `&away=5` para ficar ausente em 5 s). Esses parâmetros só
