@@ -91,6 +91,8 @@ interface Link {
 
 /** Presença da tela do meio da mesa (ver `asScreen`). Não é um jogador: nenhum id de jogador começa com "$". */
 const SCREEN = '$tela';
+/** Uma tela da mesa se despediu: quanto esperar por outra que já esteja ligada. */
+const SCREEN_SWAP_MS = 1500;
 
 /** Eventos por mensagem: o log inteiro numa mensagem só pode passar do limite dos brokers. */
 const EVENTS_PER_MESSAGE = 250;
@@ -246,6 +248,8 @@ export class Room<S = any> {
    */
   asScreen() {
     this.isScreen = true;
+    this.me = null; // só nesta visita: quem este aparelho é continua guardado, para quando ele voltar a ser celular
+    this.changed();
     this.hereNow();
   }
 
@@ -315,8 +319,8 @@ export class Room<S = any> {
   }
 
   /**
-   * Ação do jogo feita num aparelho dividido, em nome de quem está na mesa: na tela do meio, quem toca é a pessoa da
-   * vez. As regras conferem como se fosse o celular dela.
+   * Ação do jogo feita num aparelho dividido, em nome de quem está na mesa. As regras conferem como se fosse o
+   * celular dessa pessoa.
    */
   actFor(playerId: string, type: string, data?: unknown): SalaEvent {
     if (type.startsWith('$')) throw new SalaError('Tipo de evento reservado.', 'reserved');
@@ -651,6 +655,16 @@ export class Room<S = any> {
       this.lastSeen.set(msg.pid, Date.now());
       this.heard.set(msg.pid, Date.now());
       this.refreshPresence(true);
+      return;
+    }
+    if (msg.t === 'bye' && msg.pid === SCREEN) {
+      // Trocaram a tela do meio da mesa por outra: a que ficou avisa na hora, e os celulares esperam um pouco por ela
+      // antes de dizer que a mesa ficou sem tela.
+      if (this.isScreen) this.hereNow();
+      else if (this.lastSeen.has(SCREEN)) {
+        this.lastSeen.set(SCREEN, Date.now() - this.timing.hereTtlMs + Math.min(SCREEN_SWAP_MS, this.timing.hereTtlMs));
+        setTimeout(() => !this.closed && this.refreshPresence(true), SCREEN_SWAP_MS + 50);
+      }
       return;
     }
     if (msg.t === 'bye' && typeof msg.pid === 'string') {

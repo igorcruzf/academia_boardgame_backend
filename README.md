@@ -145,6 +145,7 @@ node lib/e2e/base.e2e.mjs .. [caminho do chrome]   # o que todo jogo recebe do b
 node lib/e2e/telas.e2e.mjs .. [caminho do chrome]  # todas as telas de todos os jogos, em quatro tamanhos
 node lib/e2e/oraculo.e2e.mjs .. [caminho do chrome] # partidas inteiras: os papéis, o placar e quem volta ou some
 node lib/e2e/efeito-manada.e2e.mjs .. [caminho do chrome] # partidas inteiras na mesa e online, com os cercados
+node lib/e2e/enigma-da-mata.e2e.mjs .. [caminho do chrome] # partidas inteiras, a tela do meio da mesa e a correção de uma marca
 ```
 
 Os que recebem `..` sobem a Igoteca e todos os jogos na porta 4005, e leem a lista de jogos do catálogo. Para rodar
